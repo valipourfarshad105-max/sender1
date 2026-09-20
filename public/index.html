@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>پنل ارسال تلگرام (اکانت شخصی)</title>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        font-family: Tahoma, Arial, sans-serif;
+        background: #f3f5f7;
+        color: #222;
+    }
+    .container { max-width: 1100px; margin: 30px auto; padding: 15px; }
+    .card {
+        background: white;
+        border-radius: 14px;
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 5px 20px rgba(0,0,0,.07);
+    }
+    h1 { margin-top: 0; }
+    h2 { margin-top: 0; font-size: 20px; }
+    label { display: block; margin-bottom: 7px; font-weight: bold; }
+    input, textarea, button, select { font-family: inherit; }
+    input[type="text"], input[type="password"], input[type="number"],
+    input[type="file"], textarea, select {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        margin-bottom: 15px;
+        font-size: 15px;
+    }
+    textarea { min-height: 140px; resize: vertical; }
+    button {
+        border: 0;
+        border-radius: 8px;
+        padding: 11px 18px;
+        cursor: pointer;
+        background: #1677ff;
+        color: white;
+        font-size: 15px;
+        margin-left: 5px;
+        margin-bottom: 8px;
+    }
+    button:hover { opacity: .9; }
+    button.secondary { background: #555; }
+    button.success { background: #198754; }
+    button.danger { background: #dc3545; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; }
+    .preview { max-width: 250px; max-height: 250px; display: none; margin-top: 10px; border-radius: 10px; }
+    .status { padding: 12px; border-radius: 8px; margin-top: 15px; display: none; }
+    .status.success { background: #d1e7dd; color: #0f5132; display: block; }
+    .status.error { background: #f8d7da; color: #842029; display: block; }
+    .status.info { background: #cfe2ff; color: #084298; display: block; }
+    .numbers-box { max-height: 350px; overflow-y: auto; border: 1px solid #ddd; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px; border-bottom: 1px solid #eee; text-align: right; }
+    th { background: #f7f7f7; position: sticky; top: 0; }
+    .badge { padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+    .badge.sent { background: #d1e7dd; color: #0f5132; }
+    .badge.failed { background: #f8d7da; color: #842029; }
+    .badge.notfound { background: #fff3cd; color: #664d03; }
+    .small { color: #777; font-size: 13px; }
+    .charcount { text-align: left; direction: ltr; font-size: 13px; color: #777; margin-top: -10px; margin-bottom: 15px; }
+    .charcount.warn { color: #b45309; font-weight: bold; }
+    .charcount.over { color: #dc3545; font-weight: bold; }
+    .progress-wrap { background: #eee; border-radius: 8px; overflow: hidden; height: 22px; margin: 12px 0; }
+    .progress-bar { height: 100%; background: #1677ff; width: 0%; transition: width .3s; text-align: center; color: white; font-size: 12px; line-height: 22px; }
+    @media(max-width: 700px) {
+        .row, .row3 { grid-template-columns: 1fr; }
+        .container { margin-top: 10px; }
+        .card { padding: 16px; }
+    }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+    <div class="card">
+        <h1>پنل ارسال تلگرام (اکانت شخصی)</h1>
+        <label>رمز پنل</label>
+        <input type="password" id="token" placeholder="Admin Token">
+        <p class="small">رمز همان مقدار ADMIN_TOKEN در فایل .env است.</p>
+    </div>
+
+    <!-- Excel -->
+    <div class="card">
+        <h2>۱. وارد کردن شماره‌ها از Excel</h2>
+        <p class="small">شماره تلفن‌ها باید در ستون اول فایل Excel باشند، ترجیحاً با فرمت بین‌المللی مثل +989121234567+</p>
+        <input type="file" id="excel" accept=".xlsx,.xls,.csv">
+        <button onclick="importExcel()">وارد کردن شماره‌ها</button>
+        <div id="excelStatus" class="status"></div>
+    </div>
+
+    <!-- Numbers -->
+    <div class="card">
+        <h2>۲. شماره‌ها</h2>
+        <div id="numbersInfo">هنوز فایلی وارد نشده است.</div>
+        <br>
+        <div class="numbers-box">
+            <table>
+                <thead>
+                <tr>
+                    <th><input type="checkbox" id="selectAll" onclick="toggleAll(this)"></th>
+                    <th>شماره</th>
+                    <th>وضعیت</th>
+                </tr>
+                </thead>
+                <tbody id="numbersBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Message -->
+    <div class="card">
+        <h2>۳. پیام</h2>
+        <label>متن پیام</label>
+        <textarea id="message" placeholder="متن پیام را وارد کنید..." oninput="updateCharCount()"></textarea>
+        <div id="charCount" class="charcount">0 کاراکتر</div>
+
+        <label>عکس (اختیاری)</label>
+        <input type="file" id="photo" accept="image/jpeg,image/png,image/webp,image/gif">
+        <img id="preview" class="preview">
+
+        <p class="small" id="captionHint"></p>
+    </div>
+
+    <!-- Single send -->
+    <div class="card">
+        <h2>۴. ارسال دستی (تک شماره)</h2>
+        <p class="small">فقط یک شماره از لیست بالا تیک بزن و دکمهٔ زیر را بزن.</p>
+        <button class="success" onclick="sendSelectedSingle()">ارسال به شماره انتخاب‌شده</button>
+        <button class="secondary" onclick="clearSelection()">پاک کردن انتخاب</button>
+        <div id="sendStatus" class="status"></div>
+    </div>
+
+    <!-- Batch send -->
+    <div class="card">
+        <h2>۵. ارسال گروهی کنترل‌شده (ادامه‌دار)</h2>
+        <p class="small">
+            برای جلوگیری از مسدود شدن حساب، حداقل تأخیر مجاز بین ارسال‌ها ۳ ثانیه است.
+            پیشنهاد می‌شود این ابزار را فقط برای مخاطبانی استفاده کنی که دریافت پیام از تو را پذیرفته‌اند.
+        </p>
+        <p class="small">
+            ✅ این پنل به‌صورت خودکار محل توقف قبلی را به خاطر می‌سپارد؛ یعنی اگر بار اول به ۵۰ شماره اول
+            ارسال کنی، دفعهٔ بعد ارسال از شمارهٔ ۵۱ به بعد ادامه پیدا می‌کند و از ابتدای لیست تکرار نمی‌شود.
+            این وضعیت حتی بعد از بستن و باز کردن دوبارهٔ صفحه هم حفظ می‌شود (تا وقتی که همین فایل اکسل را دوباره وارد کنی).
+        </p>
+
+        <div class="row3">
+            <div>
+                <label>تعداد ارسال در این نوبت</label>
+                <input type="number" id="sendCount" min="1" placeholder="مثلاً 50">
+            </div>
+            <div>
+                <label>تأخیر بین ارسال‌ها (ثانیه)</label>
+                <input type="number" id="delaySec" min="3" value="10">
+            </div>
+            <div>
+                <label>شماره‌های باقی‌ماندهٔ ارسال‌نشده</label>
+                <input type="text" id="remainingCount" value="0" disabled>
+            </div>
+        </div>
+
+        <div id="cursorInfo" class="status info" style="display:block;">هنوز فایلی وارد نشده است.</div>
+
+        <button class="success" onclick="startBatch()">شروع ارسال گروهی</button>
+        <button class="danger" onclick="stopBatch()">توقف</button>
+        <button class="secondary" onclick="resetCursor()">بازنشانی و شروع دوباره از ابتدای لیست</button>
+
+        <div class="progress-wrap">
+            <div class="progress-bar" id="progressBar">0%</div>
+        </div>
+        <div id="batchStatus" class="status"></div>
+    </div>
+
+    <!-- Report -->
+    <div class="card">
+        <h2>۶. گزارش</h2>
+        <div id="reportSummary">هنوز گزارشی ثبت نشده است.</div>
+        <br>
+        <button onclick="downloadReport()">دانلود گزارش Excel</button>
+        <button class="danger" onclick="clearReport()">پاک کردن گزارش</button>
+    </div>
+
+</div>
+
+<script>
+let numbers = [];   // [{ phone, status }]
+let results = [];   // [{ phone, status, error, time }]
+let currentJobId = null;
+let pollTimer = null;
+
+let currentListId = null;   // شناسهٔ لیست فعلی شماره‌ها (برای تشخیص اینکه همان فایل قبلی است یا نه)
+let sendCursor = 0;         // اشارگر: تا کجای لیست قبلاً ارسال انجام شده
+let batchStartOffset = 0;   // آفستی که آخرین دور ارسال گروهی از آن شروع شد
+
+const TEXT_LIMIT = 4096;
+const CAPTION_LIMIT = 1024;
+const CURSOR_STORAGE_PREFIX = "telegramSenderCursor:";
+
+/* ---------------- Cursor persistence (ادامه ارسال از همان‌جا که متوقف شده) ---------------- */
+
+function computeListId(phoneList) {
+    // یک شناسهٔ ساده و پایدار بر اساس محتوای لیست شماره‌ها می‌سازد
+    // تا اگر همان فایل اکسل دوباره وارد شود، ادامهٔ ارسال از همان‌جا شناسایی شود.
+    const joined = phoneList.join(",");
+    let hash = 0;
+    for (let i = 0; i < joined.length; i++) {
+        hash = (hash * 31 + joined.charCodeAt(i)) >>> 0;
+    }
+    return phoneList.length + ":" + hash;
+}
+
+function loadCursorFor(listId) {
+    const raw = localStorage.getItem(CURSOR_STORAGE_PREFIX + listId);
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function saveCursorFor(listId, cursor) {
+    localStorage.setItem(CURSOR_STORAGE_PREFIX + listId, String(cursor));
+}
+
+function renderCursorInfo() {
+    const remaining = Math.max(0, numbers.length - sendCursor);
+    document.getElementById("remainingCount").value = remaining;
+
+    const el = document.getElementById("cursorInfo");
+    if (!numbers.length) {
+        el.innerText = "هنوز فایلی وارد نشده است.";
+        return;
+    }
+
+    if (sendCursor === 0) {
+        el.innerText = `از مجموع ${numbers.length} شماره، هنوز هیچ ارسالی برای این لیست انجام نشده است. ارسال از شمارهٔ ۱ شروع می‌شود.`;
+    } else if (remaining === 0) {
+        el.innerText = `تمام ${numbers.length} شماره این لیست قبلاً پردازش شده‌اند. برای ارسال مجدد از دکمهٔ «بازنشانی» استفاده کن.`;
+    } else {
+        el.innerText = `تا الان ${sendCursor} شماره از این لیست پردازش شده. ${remaining} شماره باقی مانده و ارسال بعدی از شمارهٔ ${sendCursor + 1} شروع می‌شود.`;
+    }
+}
+
+function resetCursor() {
+    if (!numbers.length || !currentListId) {
+        showStatus("batchStatus", "ابتدا فایل Excel را وارد کن.", "error");
+        return;
+    }
+    const confirmed = confirm("با این کار، ارسال گروهی بعدی دوباره از شمارهٔ اول لیست شروع می‌شود (ممکن است باعث ارسال تکراری به شماره‌هایی شود که قبلاً پیام دریافت کرده‌اند). ادامه می‌دهی؟");
+    if (!confirmed) return;
+
+    sendCursor = 0;
+    saveCursorFor(currentListId, 0);
+    renderCursorInfo();
+    showStatus("batchStatus", "محل ارسال بازنشانی شد؛ دفعهٔ بعد از شمارهٔ اول شروع می‌شود.", "info");
+}
+
+function getToken() {
+    return document.getElementById("token").value.trim();
+}
+
+function showStatus(id, message, type) {
+    const el = document.getElementById(id);
+    el.className = "status " + type;
+    el.innerText = message;
+}
+
+/* ---------------- Character counter ---------------- */
+
+function updateCharCount() {
+    const text = document.getElementById("message").value;
+    const hasPhoto = document.getElementById("photo").files.length > 0;
+    const limit = hasPhoto ? CAPTION_LIMIT : TEXT_LIMIT;
+    const el = document.getElementById("charCount");
+    const hint = document.getElementById("captionHint");
+
+    el.className = "charcount";
+    if (text.length > limit) {
+        el.className += " over";
+    } else if (text.length > limit * 0.9) {
+        el.className += " warn";
+    }
+
+    el.innerText = `${text.length} / ${limit} کاراکتر` + (hasPhoto ? " (سقف کپشن مستقیم روی عکس)" : " (سقف پیام متنی)");
+
+    if (hasPhoto && text.length > CAPTION_LIMIT) {
+        hint.innerText = "ℹ️ متن از سقف کپشن عکس (۱۰۲۴ کاراکتر که خودِ تلگرام تعیین کرده) بیشتر است. برای اینکه هیچ بخشی از متن حذف یا بریده نشود، عکس بدون کپشن فرستاده می‌شود و بلافاصله بعد از آن، کل متن کامل به‌صورت یک پیام جداگانه ارسال خواهد شد. نیازی به کوتاه کردن دستی متن نیست.";
+    } else {
+        hint.innerText = "";
+    }
+}
+
+document.getElementById("photo").addEventListener("change", function () {
+    const preview = document.getElementById("preview");
+    if (!this.files.length) {
+        preview.style.display = "none";
+    } else {
+        preview.src = URL.createObjectURL(this.files[0]);
+        preview.style.display = "block";
+    }
+    updateCharCount();
+});
+
+/* ---------------- Excel import ---------------- */
+
+async function importExcel() {
+    const fileInput = document.getElementById("excel");
+    if (!fileInput.files.length) {
+        showStatus("excelStatus", "ابتدا فایل Excel را انتخاب کنید.", "error");
+        return;
+    }
+    const token = getToken();
+    if (!token) {
+        showStatus("excelStatus", "رمز پنل را وارد کنید.", "error");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("excel", fileInput.files[0]);
+
+    try {
+        showStatus("excelStatus", "در حال خواندن فایل...", "info");
+
+        const response = await fetch("/api/import-excel", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + token },
+            body: formData,
+        });
+
+        const data = await response.json();
+        if (!data.success) throw new Error(data.error || "خطا در Excel");
+
+        numbers = data.numbers.map(phone => ({ phone, status: "" }));
+        renderNumbers();
+
+        // شناسایی این لیست و بازیابی محل ارسال قبلی (در صورت وجود) برای همین فایل
+        currentListId = computeListId(data.numbers);
+        sendCursor = loadCursorFor(currentListId);
+        renderCursorInfo();
+
+        const remaining = Math.max(0, numbers.length - sendCursor);
+        document.getElementById("sendCount").max = remaining;
+        document.getElementById("sendCount").value = Math.min(50, remaining || numbers.length);
+
+        showStatus("excelStatus", `${data.count} شماره معتبر با موفقیت وارد شد.`, "success");
+    } catch (error) {
+        showStatus("excelStatus", error.message, "error");
+    }
+}
+
+/* ---------------- Render numbers table ---------------- */
+
+function renderNumbers() {
+    const body = document.getElementById("numbersBody");
+    body.innerHTML = "";
+
+    numbers.forEach((item, index) => {
+        const row = document.createElement("tr");
+        let status = "-";
+        if (item.status === "sent") status = `<span class="badge sent">ارسال شد</span>`;
+        else if (item.status === "failed") status = `<span class="badge failed">ناموفق</span>`;
+        else if (item.status === "not_found") status = `<span class="badge notfound">تلگرام ندارد</span>`;
+
+        row.innerHTML = `
+            <td><input type="checkbox" class="numberCheck" data-index="${index}"></td>
+            <td>${escapeHtml(item.phone)}</td>
+            <td>${status}</td>
+        `;
+        body.appendChild(row);
+    });
+
+    document.getElementById("numbersInfo").innerText = `${numbers.length} شماره وارد شده است.`;
+}
+
+function toggleAll(checkbox) {
+    document.querySelectorAll(".numberCheck").forEach(c => c.checked = checkbox.checked);
+}
+
+function clearSelection() {
+    document.querySelectorAll(".numberCheck").forEach(c => c.checked = false);
+    document.getElementById("selectAll").checked = false;
+}
+
+/* ---------------- Single manual send ---------------- */
+
+async function sendSelectedSingle() {
+    const selected = Array.from(document.querySelectorAll(".numberCheck:checked"));
+
+    if (selected.length === 0) {
+        showStatus("sendStatus", "حداقل یک شماره انتخاب کنید.", "error");
+        return;
+    }
+    if (selected.length > 1) {
+        showStatus("sendStatus", "برای ارسال دستی فقط یک شماره را انتخاب کن (برای چند شماره از بخش «ارسال گروهی» استفاده کن).", "error");
+        return;
+    }
+
+    const index = Number(selected[0].dataset.index);
+    const item = numbers[index];
+    const message = document.getElementById("message").value;
+    const photoInput = document.getElementById("photo");
+    const token = getToken();
+
+    if (!token) { showStatus("sendStatus", "رمز پنل را وارد کنید.", "error"); return; }
+    if (!message.trim() && !photoInput.files.length) {
+        showStatus("sendStatus", "متن یا عکس را وارد کنید.", "error");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("phone", item.phone);
+    formData.append("text", message);
+    if (photoInput.files.length) formData.append("photo", photoInput.files[0]);
+
+    try {
+        showStatus("sendStatus", "در حال ارسال...", "info");
+
+        const response = await fetch("/api/send", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + token },
+            body: formData,
+        });
+
+        const data = await response.json();
+
+        const result = {
+            phone: item.phone,
+            status: data.status || (data.success ? "sent" : "failed"),
+            error: data.error || "",
+            time: new Date().toISOString(),
+        };
+
+        results.push(result);
+        item.status = result.status;
+        renderNumbers();
+        updateReport();
+
+        if (!data.success) {
+            showStatus("sendStatus", data.error || "ارسال ناموفق بود.", "error");
+            return;
+        }
+        showStatus("sendStatus", "پیام با موفقیت ارسال شد.", "success");
+    } catch (error) {
+        results.push({ phone: item.phone, status: "failed", error: error.message, time: new Date().toISOString() });
+        item.status = "failed";
+        renderNumbers();
+        updateReport();
+        showStatus("sendStatus", error.message, "error");
+    }
+}
+
+/* ---------------- Batch send ---------------- */
+
+async function startBatch() {
+    const token = getToken();
+    if (!token) { showStatus("batchStatus", "رمز پنل را وارد کنید.", "error"); return; }
+    if (!numbers.length) { showStatus("batchStatus", "ابتدا فایل Excel را وارد کنید.", "error"); return; }
+
+    const remaining = numbers.length - sendCursor;
+    if (remaining <= 0) {
+        showStatus("batchStatus", "تمام شماره‌های این لیست قبلاً پردازش شده‌اند. برای شروع دوباره از دکمهٔ «بازنشانی» استفاده کن.", "error");
+        return;
+    }
+
+    const message = document.getElementById("message").value;
+    const photoInput = document.getElementById("photo");
+    if (!message.trim() && !photoInput.files.length) {
+        showStatus("batchStatus", "متن یا عکس را وارد کنید.", "error");
+        return;
+    }
+
+    let count = Number(document.getElementById("sendCount").value) || remaining;
+    count = Math.max(1, Math.min(count, remaining));
+
+    let delaySec = Number(document.getElementById("delaySec").value) || 10;
+    if (delaySec < 3) {
+        delaySec = 3;
+        document.getElementById("delaySec").value = 3;
+        showStatus("batchStatus", "حداقل تأخیر مجاز ۳ ثانیه است؛ به‌صورت خودکار تنظیم شد.", "info");
+    }
+
+    // فقط شماره‌هایی که هنوز ارسال نشده‌اند (از sendCursor به بعد) به سرور فرستاده می‌شوند.
+    const targetNumbers = numbers.slice(sendCursor, sendCursor + count).map(n => n.phone);
+    batchStartOffset = sendCursor;
+
+    const formData = new FormData();
+    formData.append("numbers", JSON.stringify(targetNumbers));
+    formData.append("text", message);
+    formData.append("count", targetNumbers.length);
+    formData.append("delayMs", delaySec * 1000);
+    if (photoInput.files.length) formData.append("photo", photoInput.files[0]);
+
+    try {
+        showStatus("batchStatus", "در حال شروع عملیات ارسال...", "info");
+
+        const response = await fetch("/api/batch/start", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + token },
+            body: formData,
+        });
+
+        const data = await response.json();
+        if (!data.success) throw new Error(data.error || "شروع عملیات ناموفق بود.");
+
+        currentJobId = data.jobId;
+        showStatus(
+            "batchStatus",
+            `عملیات آغاز شد. ارسال از شمارهٔ ${batchStartOffset + 1} تا ${batchStartOffset + data.total} | تأخیر: ${delaySec} ثانیه`,
+            "info"
+        );
+
+        pollBatchStatus();
+    } catch (error) {
+        showStatus("batchStatus", error.message, "error");
+    }
+}
+
+async function pollBatchStatus() {
+    if (!currentJobId) return;
+    const token = getToken();
+
+    if (pollTimer) clearInterval(pollTimer);
+
+    pollTimer = setInterval(async () => {
+        try {
+            const response = await fetch(`/api/batch/status/${currentJobId}`, {
+                headers: { Authorization: "Bearer " + token },
+            });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.error);
+
+            const percent = data.total ? Math.round((data.processed / data.total) * 100) : 0;
+            const bar = document.getElementById("progressBar");
+            bar.style.width = percent + "%";
+            bar.innerText = `${data.processed} / ${data.total}`;
+
+            // به‌روزرسانی نتایج و وضعیت شماره‌ها بر اساس آخرین نتایج job
+            data.results.forEach(r => {
+                const alreadyLogged = results.find(x => x.phone === r.phone && x.time === r.time);
+                if (!alreadyLogged) results.push(r);
+
+                const num = numbers.find(n => n.phone === r.phone);
+                if (num) num.status = r.status;
+            });
+            renderNumbers();
+            updateReport();
+
+            // پیشروی و ذخیرهٔ محل ارسال: هر چه از این نوبت پردازش شده، اشارگر لیست جلو می‌رود
+            // تا نوبت بعدی ارسال از شمارهٔ بعد از آخرین موردِ پردازش‌شده شروع شود، نه از ابتدای لیست.
+            sendCursor = batchStartOffset + data.processed;
+            if (currentListId) saveCursorFor(currentListId, sendCursor);
+            renderCursorInfo();
+
+            if (data.status === "done" || data.status === "stopped") {
+                clearInterval(pollTimer);
+                pollTimer = null;
+                showStatus(
+                    "batchStatus",
+                    data.status === "done" ? "عملیات ارسال گروهی به پایان رسید. برای ادامه، دوباره «شروع ارسال گروهی» را بزن؛ ارسال از شمارهٔ بعدی ادامه می‌یابد." : "عملیات متوقف شد. ارسال بعدی از همان‌جا که متوقف شده ادامه پیدا می‌کند.",
+                    data.status === "done" ? "success" : "info"
+                );
+            }
+        } catch (error) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            showStatus("batchStatus", error.message, "error");
+        }
+    }, 2000);
+}
+
+async function stopBatch() {
+    if (!currentJobId) {
+        showStatus("batchStatus", "عملیات فعالی وجود ندارد.", "error");
+        return;
+    }
+    const token = getToken();
+    try {
+        const response = await fetch(`/api/batch/stop/${currentJobId}`, {
+            method: "POST",
+            headers: { Authorization: "Bearer " + token },
+        });
+        const data = await response.json();
+        if (!data.success) throw new Error(data.error);
+        showStatus("batchStatus", "درخواست توقف ارسال شد؛ عملیات پس از ارسال فعلی متوقف می‌شود.", "info");
+    } catch (error) {
+        showStatus("batchStatus", error.message, "error");
+    }
+}
+
+/* ---------------- Report ---------------- */
+
+function updateReport() {
+    const sent = results.filter(x => x.status === "sent").length;
+    const failed = results.filter(x => x.status === "failed").length;
+    const notFound = results.filter(x => x.status === "not_found").length;
+
+    document.getElementById("reportSummary").innerText =
+        `کل: ${results.length} | موفق: ${sent} | ناموفق: ${failed} | تلگرام ندارد: ${notFound}`;
+}
+
+async function downloadReport() {
+    if (!results.length) { alert("هنوز گزارشی برای دانلود وجود ندارد."); return; }
+    const token = getToken();
+    if (!token) { alert("رمز پنل را وارد کنید."); return; }
+
+    try {
+        const response = await fetch("/api/report", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+            body: JSON.stringify({ results }),
+        });
+
+        if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.error || "خطا در ساخت گزارش");
+        }
+
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "telegram-report.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+function clearReport() {
+    results = [];
+    numbers.forEach(item => item.status = "");
+    renderNumbers();
+    updateReport();
+}
+
+/* ---------------- Utils ---------------- */
+
+function escapeHtml(value) {
+    return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+}
+
+updateCharCount();
+renderCursorInfo();
+</script>
+
+</body>
+</html>
